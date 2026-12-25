@@ -51,7 +51,7 @@ public class WalletService {
                 .orElseThrow(() ->
                         new RuntimeException("Member not found"));
 
-        Wallet wallet = findOrCreateWallet(member);
+        Wallet wallet = findOrCreateWalletForUpdate(member);
 
         BigDecimal newBalance =
                 wallet.getBalance().add(amount);
@@ -84,7 +84,7 @@ public class WalletService {
                 .orElseThrow(() ->
                         new RuntimeException("Member not found"));
 
-        Wallet wallet = findOrCreateWallet(member);
+        Wallet wallet = findOrCreateWalletForUpdate(member);
 
         if (wallet.getBalance().compareTo(amount) < 0) {
             throw new RuntimeException("Insufficient wallet balance");
@@ -171,12 +171,26 @@ public class WalletService {
     private Wallet findOrCreateWallet(Member member) {
 
         return walletRepository.findByMemberId(member.getId())
-                .orElseGet(() -> {
-                    Wallet created = new Wallet();
-                    created.setMember(member);
-                    created.setBalance(BigDecimal.ZERO);
-                    return walletRepository.save(created);
-                });
+                .orElseGet(() -> createWallet(member));
+    }
+
+    /*
+     * Locks the wallet row until the transaction ends. Every balance change
+     * must use this, otherwise simultaneous requests all read the same
+     * balance and money is withdrawn twice or lost.
+     */
+    private Wallet findOrCreateWalletForUpdate(Member member) {
+
+        return walletRepository.findByMemberIdForUpdate(member.getId())
+                .orElseGet(() -> createWallet(member));
+    }
+
+    private Wallet createWallet(Member member) {
+
+        Wallet created = new Wallet();
+        created.setMember(member);
+        created.setBalance(BigDecimal.ZERO);
+        return walletRepository.save(created);
     }
 
     private void createTransaction(
