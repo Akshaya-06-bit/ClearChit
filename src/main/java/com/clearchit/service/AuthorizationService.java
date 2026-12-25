@@ -33,6 +33,12 @@ public class AuthorizationService {
         Member m=currentMember();
         if(group.getOwner()==null || !group.getOwner().getId().equals(m.getId())) throw new AccessDeniedException("You do not own this chit group");
     }
+    // Hosts and members may view a group and everything inside it.
+    public void requireGroupViewer(ChitGroup group){
+        Long memberId=currentMember().getId();
+        boolean owner=group.getOwner()!=null && group.getOwner().getId().equals(memberId);
+        if(!owner && !membershipRepository.existsByChitGroupIdAndMemberId(group.getId(),memberId)) throw new AccessDeniedException("You can only view chit groups you host or belong to");
+    }
     public void requireGroupMember(Long groupId,Long memberId){
         requireMember(memberId);
         if(!membershipRepository.existsByChitGroupIdAndMemberId(groupId,memberId)) throw new AccessDeniedException("You are not a member of this chit group");
