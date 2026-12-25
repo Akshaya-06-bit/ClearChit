@@ -96,19 +96,25 @@ public class ChitGroupService {
         }
     }
 
-    public List<ChitGroup> getAllChitGroups() {
+    // Only the groups the signed-in user hosts or belongs to.
+    public List<ChitGroup> getMyChitGroups() {
 
-        return chitGroupRepository.findAll();
+        return chitGroupRepository.findRelatedToMember(
+                authorizationService.currentMember().getId());
     }
 
     public ChitGroup getChitGroupById(Long id) {
 
-        return chitGroupRepository.findById(id)
+        ChitGroup chitGroup = chitGroupRepository.findById(id)
                 .orElseThrow(() ->
                         new ChitGroupNotFoundException(
                                 "Chit group not found with id: " + id
                         )
                 );
+
+        authorizationService.requireGroupViewer(chitGroup);
+
+        return chitGroup;
     }
 
     @Transactional
