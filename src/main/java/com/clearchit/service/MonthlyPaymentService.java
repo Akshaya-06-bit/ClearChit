@@ -208,6 +208,14 @@ public class MonthlyPaymentService {
     public List<MonthlyPayment> getPaymentsForCycle(
             Long cycleId) {
 
+        MonthlyCycle cycle =
+                monthlyCycleRepository
+                        .findById(cycleId)
+                        .orElseThrow(() ->
+                                new RuntimeException("Cycle not found"));
+
+        authorizationService.requireGroupViewer(cycle.getChitGroup());
+
         return monthlyPaymentRepository
                 .findByCycleId(cycleId);
     }
@@ -265,6 +273,8 @@ public class MonthlyPaymentService {
                         .findById(cycleId)
                         .orElseThrow(() ->
                                 new RuntimeException("Cycle not found"));
+
+        authorizationService.requireGroupViewer(cycle.getChitGroup());
 
         long totalMembers =
                 chitGroupMemberRepository
