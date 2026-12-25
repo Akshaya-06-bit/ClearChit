@@ -267,6 +267,14 @@ public class BidService {
     public List<BidResponse> getBidsByCycle(
             Long cycleId) {
 
+        MonthlyCycle cycle =
+                monthlyCycleRepository
+                        .findById(cycleId)
+                        .orElseThrow(() ->
+                                new RuntimeException("Cycle not found"));
+
+        authorizationService.requireGroupViewer(cycle.getChitGroup());
+
         return bidRepository
                 .findByCycleId(cycleId)
                 .stream()
