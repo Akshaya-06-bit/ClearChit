@@ -185,12 +185,16 @@ public class MonthlyCycleService {
     public List<MonthlyCycle> getCyclesByGroup(
             Long groupId) {
 
-        if (!chitGroupRepository.existsById(groupId)) {
+        ChitGroup chitGroup =
+                chitGroupRepository.findById(groupId)
+                        .orElseThrow(() ->
+                                new ChitGroupNotFoundException(
+                                        "Chit group not found with id: "
+                                                + groupId
+                                )
+                        );
 
-            throw new ChitGroupNotFoundException(
-                    "Chit group not found with id: " + groupId
-            );
-        }
+        authorizationService.requireGroupViewer(chitGroup);
 
         return monthlyCycleRepository
                 .findByChitGroupId(groupId);
@@ -198,12 +202,16 @@ public class MonthlyCycleService {
 
     public MonthlyCycle getCycleById(Long id) {
 
-        return monthlyCycleRepository.findById(id)
+        MonthlyCycle cycle = monthlyCycleRepository.findById(id)
                 .orElseThrow(() ->
                         new RuntimeException(
                                 "Monthly cycle not found with id: "
                                         + id
                         )
                 );
+
+        authorizationService.requireGroupViewer(cycle.getChitGroup());
+
+        return cycle;
     }
 }
