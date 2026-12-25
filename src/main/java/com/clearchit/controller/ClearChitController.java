@@ -75,9 +75,9 @@ public class ClearChitController {
     }
 
     @GetMapping("/chit-groups")
-    public List<ChitGroup> getAllChitGroups() {
+    public List<ChitGroup> getMyChitGroups() {
 
-        return chitGroupService.getAllChitGroups();
+        return chitGroupService.getMyChitGroups();
     }
 
     @GetMapping("/chit-groups/{id}")
