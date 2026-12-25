@@ -6,7 +6,13 @@ let toastTimer;
 
 function readAuth() { try { return JSON.parse(localStorage.getItem('clearchit.auth') || 'null'); } catch { return null; } }
 function saveAuth(data) { state.auth = data; localStorage.setItem('clearchit.auth', JSON.stringify(data)); }
-function clearAuth() { state.auth = null; localStorage.removeItem('clearchit.auth'); }
+function clearAuth() {
+  state.auth = null; localStorage.removeItem('clearchit.auth');
+  // Do not leave one user's chits on screen for the next person who signs in.
+  Object.assign(state, { groups: [], currentGroup: null, members: [], cycles: [] });
+  $('#dashboard-groups').innerHTML = $('#all-groups').innerHTML = '<div class="loading-card">Loading your chit groups…</div>';
+  $('#stat-groups').textContent = $('#stat-active').textContent = '—';
+}
 function esc(value) { return String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
 function money(value) { const n = Number(value || 0); return new Intl.NumberFormat('en-IN', { style:'currency', currency:'INR', maximumFractionDigits:2 }).format(n); }
 function localDateString(d) { return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`; }
@@ -44,7 +50,7 @@ function showApp() {
   const name = a.name || (a.email || 'User').split('@')[0];
   $('#user-name').textContent = name; $('#user-email').textContent = a.email || ''; $('#user-avatar').textContent = name.trim().charAt(0).toUpperCase() || 'U';
   $('#user-role').textContent = a.role || 'MEMBER'; $('#welcome-name').textContent = name.split(' ')[0]; $('#stat-member').textContent = a.memberId ?? '—'; $('#wallet-member-id').textContent = a.memberId ?? '—';
-  navigate('dashboard'); refreshGroups().catch(e => notify(e.message, true));
+  navigate('dashboard');
 }
 function setAuthTab(tab) {
   $$('.auth-tab').forEach(el => el.classList.toggle('active', el.dataset.authTab === tab));
@@ -58,12 +64,15 @@ function navigate(page) {
   const labels = { dashboard:'Overview', groups:'Chit groups', wallet:'My wallet', detail: state.currentGroup?.name || 'Group details' };
   $('#breadcrumb-current').textContent = labels[page] || 'Overview';
   if (page === 'wallet') refreshWallet().catch(e => notify(e.message, true));
-  if (page === 'groups') renderGroups($('#group-search').value || '');
+  // Reload each time: a host may have added or removed this user since.
+  if (page === 'dashboard' || page === 'groups') refreshGroups().catch(e => notify(e.message, true));
   window.scrollTo({top:0,behavior:'smooth'});
 }
 
 async function refreshGroups() {
-  const result = await api('/chit-groups');
+  const token = state.auth?.token;
+  const result = await api('/chit-groups'); // only groups this user hosts or belongs to
+  if (state.auth?.token !== token) return; // signed out or switched user meanwhile
   state.groups = Array.isArray(result) ? result : [];
   $('#stat-groups').textContent = state.groups.length;
   $('#stat-active').textContent = state.groups.filter(g => String(g.status).toUpperCase() === 'ACTIVE').length;
@@ -79,7 +88,7 @@ function groupCard(g) {
 function renderGroups(search = '') {
   const filtered = state.groups.filter(g => String(g.name || '').toLowerCase().includes(search.toLowerCase()));
   const cards = filtered.length ? filtered.map(groupCard).join('') : `<div class="empty-state"><strong>${search ? 'No matching groups' : 'Your workspace is ready'}</strong>${search ? 'Try a different search.' : 'Create a chit group to get started, or register another user and add them by member ID.'}<br>${!search ? '<button class="btn btn-primary" data-action="new-group">＋ Create your first group</button>' : ''}</div>`;
-  $('#dashboard-groups').innerHTML = state.groups.length ? state.groups.slice(0,4).map(groupCard).join('') : `<div class="empty-state"><strong>No groups yet</strong>Create your first group to start managing contributions transparently.<br><button class="btn btn-primary" data-action="new-group">＋ Create a group</button></div>`;
+  $('#dashboard-groups').innerHTML = state.groups.length ? state.groups.slice(0,4).map(groupCard).join('') : `<div class="empty-state"><strong>No groups yet</strong>Chits you host or belong to appear here. Create one, or share your member ID with a host to be added.<br><button class="btn btn-primary" data-action="new-group">＋ Create a group</button></div>`;
   $('#all-groups').innerHTML = cards; $('#group-count').textContent = `${filtered.length} group${filtered.length === 1 ? '' : 's'}`;
 }
 
@@ -210,7 +219,7 @@ document.addEventListener('click', async e => {
   const createCycle = e.target.closest('[data-action="create-cycle"]'); if (createCycle) {
     const now = new Date(), start = new Date(now.getTime()+60*60*1000), end = new Date(now.getTime()+2*60*60*1000);
     const localDateTime = d => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}T${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}:00`;
-    return openActionDialog({type:'create-cycle',title:'Create a monthly cycle',description:'Set when bidding opens and closes. When the start time arrives the group becomes ACTIVE and members can bid; when it ends the winner is decided and you distribute the payout.',fields:[{name:'cycleNumber',label:'Cycle number',type:'number',min:1,required:true,value:Math.max(1,...state.cycles.map(c=>Number(c.cycleNumber)||0))+1},{name:'cycleDate',label:'Cycle date',type:'date',required:true,value:localDateString(now)},{name:'biddingStartTime',label:'Bidding starts',type:'datetime-local',required:true,value:localDateTime(start).slice(0,16)},{name:'biddingEndTime',label:'Bidding ends',type:'datetime-local',required:true,value:localDateTime(end).slice(0,16)}],submit:'Create cycle'});
+    return openActionDialog({type:'create-cycle',title:'Create a monthly cycle',description:'Set when bidding opens and closes. When the start time arrives the group becomes ACTIVE and members can bid; when it ends the winner is decided and you distribute the payout.',fields:[{name:'cycleNumber',label:'Cycle number',type:'number',min:1,required:true,value:Math.max(0,...state.cycles.map(c=>Number(c.cycleNumber)||0))+1},{name:'cycleDate',label:'Cycle date',type:'date',required:true,value:localDateString(now)},{name:'biddingStartTime',label:'Bidding starts',type:'datetime-local',required:true,value:localDateTime(start).slice(0,16)},{name:'biddingEndTime',label:'Bidding ends',type:'datetime-local',required:true,value:localDateTime(end).slice(0,16)}],submit:'Create cycle'});
   }
   const removeMember = e.target.closest('[data-remove-member]'); if (removeMember) {
     if (!confirm('Remove this member from the group?')) return;
